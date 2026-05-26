@@ -132,10 +132,10 @@ class MainActivity : AppCompatActivity() {
                 this.runOnUiThread {
                     when(it) {
                         is PayProResponse.Success -> {
-                            println(it.data.uid)
+                            println("UID: ${it.data.uid} Full UID: ${it.data.fullUid}")
                             Toast.makeText(
                                 this@MainActivity,
-                                "UID: " + it.data.uid,
+                                "UID: ${it.data.uid} Full UID: ${it.data.fullUid}",
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
