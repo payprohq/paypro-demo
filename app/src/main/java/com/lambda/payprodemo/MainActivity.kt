@@ -438,10 +438,10 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         /** How long PayPRO waits for the card in the timed payment, in seconds. */
-        const val CARD_READ_TIMEOUT_SECONDS = 40
+        const val CARD_READ_TIMEOUT_SECONDS = 10
 
         /** When the timed payment is cancelled, in seconds after it was sent. */
-        const val CANCEL_AFTER_SECONDS = 25
+        const val CANCEL_AFTER_SECONDS = 2
     }
 
     private fun imageAssetToBase64(context: Context, path: String): String {

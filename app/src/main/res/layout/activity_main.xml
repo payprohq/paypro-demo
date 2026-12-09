@@ -95,7 +95,7 @@
 
     <Button
         android:id="@+id/cardPaymentCancel"
-        android:text="Card Payment 40s, cancel at 25s"
+        android:text="Card Payment 10s, cancel at 2s"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/purchaseRefundContainer"
@@ -107,7 +107,7 @@
 
     <Button
         android:id="@+id/cardPaymentWait"
-        android:text="Card Payment 40s"
+        android:text="Card Payment 10s"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/cardPaymentCancel"
