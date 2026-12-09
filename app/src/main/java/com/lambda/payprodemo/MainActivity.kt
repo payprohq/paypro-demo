@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import android.widget.Button
 import android.widget.EditText
@@ -17,7 +19,12 @@ import androidx.core.view.WindowInsetsCompat
 import mn.lambda.paypro.sdk.PayProApi
 import mn.lambda.paypro.sdk.PayProResponse
 import mn.lambda.paypro.sdk.payment.PaymentOptions
+import mn.lambda.paypro.sdk.payment.PaymentType
 import mn.lambda.paypro.sdk.printer.ReceiptType
+import mn.lambda.paypro.sdk.refund.RefundOptions
+import mn.lambda.paypro.sdk.settlement.SettlementOptions
+import mn.lambda.paypro.sdk.transaction.list.TransactionListOptions
+import java.util.UUID
 import java.io.ByteArrayOutputStream
 
 class MainActivity : AppCompatActivity() {
@@ -33,41 +40,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.cardPayment).setOnClickListener {
-            val amount = findViewById<EditText>(R.id.etAmount).text.toString().toDouble()
-            val options = PaymentOptions(1, true)
-            PayProApi().payment(this, amount, options){ result ->
-                this.runOnUiThread {
-                    when (result) {
-                        is PayProResponse.Success -> {
-                            println(result.data.merchantId)
-                            println(result.data.terminalId)
-                            println(result.data.payment)
-                            println(result.data.paymentLabel)
-                            println(result.data.amount)
-                            println(result.data.maskedPAN)
-                            println(result.data.traceno)
-                            println(result.data.systemRef)
-                            println(result.data.approveCode)
-                            println(result.data.date)
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Гүйлгээ амжилттай",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-
-                        is PayProResponse.Error -> {
-                            println("Payment failed: ${result.message}")
-                            Toast.makeText(
-                                this@MainActivity,
-                                result.message,
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-            }
+            pay(PaymentType.CARD)
         }
+        findViewById<Button>(R.id.cardPaymentCancel).setOnClickListener {
+            pay(PaymentType.CARD, CARD_READ_TIMEOUT_SECONDS, CANCEL_AFTER_SECONDS)
+        }
+
+        findViewById<Button>(R.id.cardPaymentWait).setOnClickListener {
+            pay(PaymentType.CARD, CARD_READ_TIMEOUT_SECONDS)
+        }
+        findViewById<Button>(R.id.cardRefund).setOnClickListener { refundLast() }
 
         findViewById<Button>(R.id.printReceipt).setOnClickListener {
             print()
@@ -77,8 +59,10 @@ class MainActivity : AppCompatActivity() {
             printWithUI()
         }
 
+        findViewById<Button>(R.id.merchantList).setOnClickListener { chooseMerchant() }
+
         findViewById<Button>(R.id.transactionList).setOnClickListener {
-            PayProApi().transactionList(this) {
+            PayProApi().transactionList(this, TransactionListOptions().apply { terminalId = requestedTerminalId() }) {
                 this.runOnUiThread {
                     when(it) {
                         is PayProResponse.Success -> {
@@ -91,7 +75,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.settlementStart).setOnClickListener {
-            PayProApi().settlementStart(this){ result ->
+            PayProApi().settlementStart(this, SettlementOptions().apply { terminalId = requestedTerminalId() }) { result ->
                 this.runOnUiThread {
                     when (result) {
                         is PayProResponse.Success -> {
@@ -110,7 +94,7 @@ class MainActivity : AppCompatActivity() {
                         }
 
                         is PayProResponse.Error -> {
-                            println("Өндөрлөгөө failed: ${result.message}")
+                            println("Өндөрлөгөө failed: ${result.message}, ${result.code}")
                             Toast.makeText(
                                 this@MainActivity,
                                 result.message,
@@ -241,6 +225,149 @@ class MainActivity : AppCompatActivity() {
     }
     val printer = SalePrinter()
 
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** Reference of the last approved sale; the refund below sends the same one on purpose. */
+    private var lastReferralcode: String? = null
+
+    /** Lists the merchants of the PayPRO device; the one picked goes into the Terminal ID field. */
+    private fun chooseMerchant() {
+        PayProApi().merchantList(this) { result ->
+            this.runOnUiThread {
+                when (result) {
+                    is PayProResponse.Success -> {
+                        val merchants = result.data
+                        AlertDialog.Builder(this)
+                            .setTitle("Merchants")
+                            .setItems(merchants.map { "${it.terminalId}  ${it.name}" }.toTypedArray()) { _, which ->
+                                findViewById<EditText>(R.id.etTerminalId).setText(merchants[which].terminalId)
+                            }
+                            .show()
+                    }
+                    is PayProResponse.Error -> {
+                        println("merchant list failed: ${result.message}, ${result.code}")
+                        Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /** The merchant terminal the request runs on: required on a device with several merchants. */
+    private fun requestedTerminalId(): String? =
+        findViewById<EditText>(R.id.etTerminalId).text.toString().trim().ifEmpty { null }
+
+    /**
+     * Voids the sale whose trace number is in the field, sending the sale's own reference
+     * with it. A cashier app may do exactly that, and the terminal must still run the void.
+     */
+    private fun refundLast() {
+        val traceno = findViewById<EditText>(R.id.etTraceno).text.toString().trim()
+        if (traceno.isEmpty()) {
+            Toast.makeText(this, "Enter a trace number", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val options = RefundOptions(true, lastReferralcode).apply { terminalId = requestedTerminalId() }
+        PayProApi().refund(this, traceno, options) { result ->
+            this.runOnUiThread {
+                when (result) {
+                    is PayProResponse.Success -> {
+                        println("refund ok: traceno=${result.data.traceno} origTraceno=${result.data.origTraceno} amount=${result.data.amount}")
+                        Toast.makeText(this@MainActivity, "Буцаалт амжилттай", Toast.LENGTH_SHORT).show()
+                    }
+                    is PayProResponse.Error -> {
+                        println("refund failed: ${result.message}, ${result.code}")
+                        Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @param cardReadTimeout how long PayPRO waits for the card, 10 to 120 seconds; null leaves
+     *   PayPRO's own 30 seconds
+     * @param cancelAfterSeconds when given, the payment is cancelled that long after it was sent
+     */
+    private fun pay(payment: Int, cardReadTimeout: Int? = null, cancelAfterSeconds: Int? = null) {
+        val amount = findViewById<EditText>(R.id.etAmount).text.toString().toDoubleOrNull()
+        if (amount == null) {
+            Toast.makeText(this, "Enter an amount", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // A reference of our own for this sale, the way a real cashier app sends one.
+        val referralcode = UUID.randomUUID().toString()
+        val options = PaymentOptions(payment, true, referralcode).apply {
+            terminalId = requestedTerminalId()
+            this.cardReadTimeout = cardReadTimeout
+        }
+        // PayPRO covers this app while the payment runs, so a timer sends the cancel, not a button.
+        val cancel = cancelAfterSeconds?.let { seconds ->
+            Runnable { cancelPayment() }.also { handler.postDelayed(it, seconds * 1000L) }
+        }
+        println("payment sent: cardReadTimeout=$cardReadTimeout cancelAfterSeconds=$cancelAfterSeconds")
+        PayProApi().payment(this, amount, options) { result ->
+            this.runOnUiThread {
+                // The payment has answered: a cancel still waiting would hit the next payment.
+                cancel?.let { handler.removeCallbacks(it) }
+                when (result) {
+                    is PayProResponse.Success -> {
+                        lastReferralcode = referralcode
+                        findViewById<EditText>(R.id.etTraceno).setText(result.data.traceno)
+                        println(result.data.merchantId)
+                        println(result.data.terminalId)
+                        println(result.data.payment)
+                        println(result.data.paymentLabel)
+                        println(result.data.amount)
+                        println(result.data.maskedPAN)
+                        println(result.data.traceno)
+                        println(result.data.systemRef)
+                        println(result.data.approveCode)
+                        println(result.data.date)
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Гүйлгээ амжилттай",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+
+                    is PayProResponse.Error -> {
+                        println("Payment failed: ${result.message}, ${result.code}")
+                        Toast.makeText(
+                            this@MainActivity,
+                            result.message,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Asks PayPRO to cancel the payment that is open. The answer here only says whether PayPRO
+     * took the request: the payment's own result still arrives in the payment callback.
+     */
+    private fun cancelPayment() {
+        println("cancel sent")
+        // The application context: this screen is not in front while PayPRO runs the payment.
+        PayProApi().cancel(applicationContext) { result ->
+            this.runOnUiThread {
+                when (result) {
+                    is PayProResponse.Success -> {
+                        println("cancel accepted")
+                        Toast.makeText(this@MainActivity, "Цуцлах хүсэлтийг хүлээн авлаа", Toast.LENGTH_SHORT).show()
+                    }
+                    is PayProResponse.Error -> {
+                        // PayProError.NOT_CANCELLABLE: nothing is open or it is too late; the payment goes on.
+                        println("cancel refused: ${result.message}, ${result.code}")
+                        Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
     fun print(){
         printer.middleImageBase64 = imageAssetToBase64(this, "print-logo.png")
 
@@ -307,6 +434,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    }
+
+    private companion object {
+        /** How long PayPRO waits for the card in the timed payment, in seconds. */
+        const val CARD_READ_TIMEOUT_SECONDS = 40
+
+        /** When the timed payment is cancelled, in seconds after it was sent. */
+        const val CANCEL_AFTER_SECONDS = 25
     }
 
     private fun imageAssetToBase64(context: Context, path: String): String {

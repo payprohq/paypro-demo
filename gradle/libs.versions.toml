@@ -9,7 +9,7 @@ appcompat = "1.7.1"
 material = "1.13.0"
 activity = "1.11.0"
 constraintlayout = "2.2.1"
-paypro = "1.0.64"
+paypro = "1.0.72"
 gson = "2.8.9"
 zxing = "3.5.3"
 
