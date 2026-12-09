@@ -8,8 +8,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.view.View
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
@@ -40,15 +43,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.cardPayment).setOnClickListener {
-            pay(PaymentType.CARD)
+            pay(PaymentType.CARD, setup.cardReadTimeout, setup.cancelAfterSeconds)
         }
-        findViewById<Button>(R.id.cardPaymentCancel).setOnClickListener {
-            pay(PaymentType.CARD, CARD_READ_TIMEOUT_SECONDS, CANCEL_AFTER_SECONDS)
-        }
-
-        findViewById<Button>(R.id.cardPaymentWait).setOnClickListener {
-            pay(PaymentType.CARD, CARD_READ_TIMEOUT_SECONDS)
-        }
+        findViewById<Button>(R.id.paymentOptions).setOnClickListener { showPaymentOptions() }
+        showPaymentOptionsSummary()
         findViewById<Button>(R.id.cardRefund).setOnClickListener { refundLast() }
 
         findViewById<Button>(R.id.printReceipt).setOnClickListener {
@@ -230,6 +228,64 @@ class MainActivity : AppCompatActivity() {
     /** Reference of the last approved sale; the refund below sends the same one on purpose. */
     private var lastReferralcode: String? = null
 
+    /** What the options dialog holds for the card payment; an option left empty is not sent. */
+    private class CardPaymentSetup {
+        var cardReadTimeout: Int? = null
+        var cancelAfterSeconds: Int? = null
+        var displayTitle: String? = null
+        var displayMessage: String? = null
+    }
+
+    private val setup = CardPaymentSetup()
+
+    /** The dialog behind the options button: what it is left with goes out with the card payment. */
+    private fun showPaymentOptions() {
+        val view = layoutInflater.inflate(R.layout.dialog_payment_options, null)
+        val cardReadTimeout = view.findViewById<EditText>(R.id.etCardReadTimeout)
+        val cancelAfter = view.findViewById<EditText>(R.id.etCancelAfter)
+        val displayTitle = view.findViewById<EditText>(R.id.etDisplayTitle)
+        val displayMessage = view.findViewById<EditText>(R.id.etDisplayMessage)
+        cardReadTimeout.setText(setup.cardReadTimeout?.toString().orEmpty())
+        cancelAfter.setText(setup.cancelAfterSeconds?.toString().orEmpty())
+        displayTitle.setText(setup.displayTitle.orEmpty())
+        displayMessage.setText(setup.displayMessage.orEmpty())
+        AlertDialog.Builder(this)
+            .setTitle("Payment options")
+            .setView(view)
+            .setPositiveButton("Save") { _, _ ->
+                // A number outside PayPRO's range is sent as it is: the answer shows the refusal.
+                setup.cardReadTimeout = cardReadTimeout.text.toString().trim().toIntOrNull()
+                setup.cancelAfterSeconds = cancelAfter.text.toString().trim().toIntOrNull()
+                setup.displayTitle = displayTitle.text.toString().trim().ifEmpty { null }
+                setup.displayMessage = displayMessage.text.toString().trim().ifEmpty { null }
+                showPaymentOptionsSummary()
+            }
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Clear") { _, _ ->
+                setup.cardReadTimeout = null
+                setup.cancelAfterSeconds = null
+                setup.displayTitle = null
+                setup.displayMessage = null
+                showPaymentOptionsSummary()
+            }
+            .show()
+            // The dialog gives way to the keyboard: its buttons stay in sight and the fields scroll.
+            .window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
+    /** Says under the payment button which options are set, and marks the options button. */
+    private fun showPaymentOptionsSummary() {
+        val set = listOfNotNull(
+            setup.cardReadTimeout?.let { "timeout $it s" },
+            setup.cancelAfterSeconds?.let { "cancel at $it s" },
+            setup.displayTitle?.let { "title" },
+            setup.displayMessage?.let { "message" },
+        )
+        findViewById<TextView>(R.id.paymentOptionsSummary).text =
+            if (set.isEmpty()) "Card payment options: none" else "Card payment options: ${set.joinToString(" · ")}"
+        findViewById<View>(R.id.paymentOptionsDot).visibility = if (set.isEmpty()) View.GONE else View.VISIBLE
+    }
+
     /** Lists the merchants of the PayPRO device; the one picked goes into the Terminal ID field. */
     private fun chooseMerchant() {
         PayProApi().merchantList(this) { result ->
@@ -285,7 +341,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * @param cardReadTimeout how long PayPRO waits for the card, 10 to 120 seconds; null leaves
+     * @param cardReadTimeout how long PayPRO waits for the card, 10 to 600 seconds; null leaves
      *   PayPRO's own 30 seconds
      * @param cancelAfterSeconds when given, the payment is cancelled that long after it was sent
      */
@@ -300,6 +356,9 @@ class MainActivity : AppCompatActivity() {
         val options = PaymentOptions(payment, true, referralcode).apply {
             terminalId = requestedTerminalId()
             this.cardReadTimeout = cardReadTimeout
+            // What the sale is for, in our own words, under the amount on PayPRO's screen.
+            displayTitle = setup.displayTitle
+            displayMessage = setup.displayMessage
         }
         // PayPRO covers this app while the payment runs, so a timer sends the cancel, not a button.
         val cancel = cancelAfterSeconds?.let { seconds ->
