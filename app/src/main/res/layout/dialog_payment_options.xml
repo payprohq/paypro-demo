@@ -12,6 +12,52 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
+        <!-- The payment type the payment is sent with. The code names the buttons. -->
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/paymentType"
+            app:singleSelection="true"
+            app:selectionRequired="true"
+            android:layout_marginBottom="8dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <Button
+                android:id="@+id/paymentTypeNone"
+                style="?attr/materialButtonOutlinedStyle"
+                android:paddingHorizontal="0dp"
+                android:maxLines="1"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content" />
+
+            <Button
+                android:id="@+id/paymentTypeCard"
+                style="?attr/materialButtonOutlinedStyle"
+                android:paddingHorizontal="0dp"
+                android:maxLines="1"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content" />
+
+            <Button
+                android:id="@+id/paymentTypeQr"
+                style="?attr/materialButtonOutlinedStyle"
+                android:paddingHorizontal="0dp"
+                android:maxLines="1"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content" />
+
+            <Button
+                android:id="@+id/paymentTypeMonpay"
+                style="?attr/materialButtonOutlinedStyle"
+                android:paddingHorizontal="0dp"
+                android:maxLines="1"
+                android:layout_weight="1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
         <com.google.android.material.textfield.TextInputLayout
             style="?attr/textInputOutlinedStyle"
             android:hint="Card read timeout, seconds"

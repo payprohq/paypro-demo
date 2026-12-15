@@ -75,7 +75,7 @@
 
         <Button
             android:id="@+id/cardPayment"
-            android:text="Card Payment"
+            android:text="Payment"
             android:maxLines="1"
             android:paddingHorizontal="8dp"
             android:layout_weight="1"

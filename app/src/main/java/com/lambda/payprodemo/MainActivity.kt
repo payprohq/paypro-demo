@@ -19,6 +19,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.button.MaterialButtonToggleGroup
 import mn.lambda.paypro.sdk.PayProApi
 import mn.lambda.paypro.sdk.PayProResponse
 import mn.lambda.paypro.sdk.payment.PaymentOptions
@@ -43,7 +44,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.cardPayment).setOnClickListener {
-            pay(PaymentType.CARD, setup.cardReadTimeout, setup.cancelAfterSeconds)
+            pay(paymentTypes.getValue(setup.paymentType).second, setup.cardReadTimeout, setup.cancelAfterSeconds)
         }
         findViewById<Button>(R.id.paymentOptions).setOnClickListener { showPaymentOptions() }
         showPaymentOptionsSummary()
@@ -230,6 +231,8 @@ class MainActivity : AppCompatActivity() {
 
     /** What the options dialog holds for the card payment; an option left empty is not sent. */
     private class CardPaymentSetup {
+        /** The button picked in the dialog's type group: card at the start. */
+        var paymentType = R.id.paymentTypeCard
         var cardReadTimeout: Int? = null
         var cancelAfterSeconds: Int? = null
         var displayTitle: String? = null
@@ -238,9 +241,21 @@ class MainActivity : AppCompatActivity() {
 
     private val setup = CardPaymentSetup()
 
+    /** The buttons of the dialog's type group: the name each shows and the payment type it sends. */
+    private val paymentTypes = mapOf(
+        // No type named: PayPRO offers the merchant's own payment menu.
+        R.id.paymentTypeNone to ("None" to PaymentType.NONE),
+        R.id.paymentTypeCard to ("Card" to PaymentType.CARD),
+        R.id.paymentTypeQr to ("QR" to PaymentType.SOCIAL),
+        R.id.paymentTypeMonpay to ("Monpay" to PaymentType.MONPAY),
+    )
+
     /** The dialog behind the options button: what it is left with goes out with the card payment. */
     private fun showPaymentOptions() {
         val view = layoutInflater.inflate(R.layout.dialog_payment_options, null)
+        val paymentType = view.findViewById<MaterialButtonToggleGroup>(R.id.paymentType)
+        paymentTypes.forEach { (button, type) -> view.findViewById<Button>(button).text = type.first }
+        paymentType.check(setup.paymentType)
         val cardReadTimeout = view.findViewById<EditText>(R.id.etCardReadTimeout)
         val cancelAfter = view.findViewById<EditText>(R.id.etCancelAfter)
         val displayTitle = view.findViewById<EditText>(R.id.etDisplayTitle)
@@ -253,6 +268,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Payment options")
             .setView(view)
             .setPositiveButton("Save") { _, _ ->
+                setup.paymentType = paymentType.checkedButtonId
                 // A number outside PayPRO's range is sent as it is: the answer shows the refusal.
                 setup.cardReadTimeout = cardReadTimeout.text.toString().trim().toIntOrNull()
                 setup.cancelAfterSeconds = cancelAfter.text.toString().trim().toIntOrNull()
@@ -262,6 +278,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Clear") { _, _ ->
+                setup.paymentType = R.id.paymentTypeCard
                 setup.cardReadTimeout = null
                 setup.cancelAfterSeconds = null
                 setup.displayTitle = null
@@ -282,7 +299,8 @@ class MainActivity : AppCompatActivity() {
             setup.displayMessage?.let { "message" },
         )
         findViewById<TextView>(R.id.paymentOptionsSummary).text =
-            if (set.isEmpty()) "Card payment options: none" else "Card payment options: ${set.joinToString(" · ")}"
+            "Payment type: ${paymentTypes.getValue(setup.paymentType).first} · options: " +
+                if (set.isEmpty()) "none" else set.joinToString(" · ")
         findViewById<View>(R.id.paymentOptionsDot).visibility = if (set.isEmpty()) View.GONE else View.VISIBLE
     }
 
